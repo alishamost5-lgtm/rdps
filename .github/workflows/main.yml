@@ -1,0 +1,113 @@
+
+name: Windows Cloud Automation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows Environment
+    runs-on: windows-2025
+    timeout-minutes: 30
+
+    steps:
+      - name: Initialize Environment
+        shell: pwsh
+        run: |
+          Write-Host "================================"
+          Write-Host " WINDOWS CLOUD ENVIRONMENT"
+          Write-Host "================================"
+          Write-Host "Date: $(Get-Date)"
+          Write-Host "Computer: $env:COMPUTERNAME"
+          Write-Host "User: $env:USERNAME"
+
+      - name: System Information
+        shell: pwsh
+        run: |
+          Write-Host "`n--- CPU ---"
+          Get-CimInstance Win32_Processor |
+            Select-Object Name, NumberOfCores,
+              NumberOfLogicalProcessors
+
+          Write-Host "`n--- RAM ---"
+          Get-CimInstance Win32_ComputerSystem |
+            Select-Object TotalPhysicalMemory
+
+          Write-Host "`n--- Operating System ---"
+          Get-CimInstance Win32_OperatingSystem |
+            Select-Object Caption, Version,
+              OSArchitecture
+
+          Write-Host "`n--- Disk ---"
+          Get-PSDrive -PSProvider FileSystem
+
+      - name: Network Information
+        shell: pwsh
+        run: |
+          Write-Host "`n--- Network Adapters ---"
+          Get-NetAdapter |
+            Select-Object Name, Status, LinkSpeed
+
+          Write-Host "`n--- IP Configuration ---"
+          Get-NetIPConfiguration |
+            Format-List InterfaceAlias,
+              IPv4Address, IPv4DefaultGateway
+
+      - name: Check Installed Tools
+        shell: pwsh
+        run: |
+          $tools = @(
+            "git",
+            "python",
+            "node",
+            "npm",
+            "dotnet",
+            "winget"
+          )
+
+          foreach ($tool in $tools) {
+            $result = Get-Command $tool `
+              -ErrorAction SilentlyContinue
+
+            if ($result) {
+              Write-Host "$tool : $($result.Source)"
+            } else {
+              Write-Host "$tool : Not found"
+            }
+          }
+
+      - name: Create System Report
+        shell: pwsh
+        run: |
+          $report = @"
+          WINDOWS CLOUD RUNNER REPORT
+          ===========================
+
+          Computer: $env:COMPUTERNAME
+          Username: $env:USERNAME
+          Date: $(Get-Date)
+
+          "@
+
+          $report | Out-File system-report.txt
+
+          Get-CimInstance Win32_Processor |
+            Out-File system-report.txt -Append
+
+          Get-CimInstance Win32_OperatingSystem |
+            Out-File system-report.txt -Append
+
+      - name: Upload Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-System-Report
+          path: system-report.txt
+          retention-days: 1
+
+      - name: Complete
+        shell: pwsh
+        run: |
+          Write-Host "Windows Automation Completed!"
